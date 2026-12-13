@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { redis } from "../../lib/redis";
 import { AppError } from "../../errors/AppError";
+import { Organization } from "../../types/org";
+import { buildOrigin, resolvePrimaryHost } from "../org/org.store";
 
 const HANDOFF_TTL_SECONDS=60;
 
@@ -35,4 +37,11 @@ export async function exchangeHandoffCode(code:string,requestHost:string):Promis
    }
 
    return record;
+}
+
+// Login and org-switch both end here: mint a code bound to the org's real host
+export async function buildHandoffRedirect(userId:string,org:Organization):Promise<string>{
+   const host=await resolvePrimaryHost(org);
+   const code=await createHandoffCode({userId,orgId:org.id,targetHost:host});
+   return `${buildOrigin(host)}/auth/callback?code=${encodeURIComponent(code)}`;
 }

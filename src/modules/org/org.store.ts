@@ -72,7 +72,8 @@ if(!parentId){
 
 export async function resolvePrimaryHost(org:Organization):Promise<string>{
    const verifiedDomain=await prisma.domain.findFirst({
-        where:{orgId:org.id,status:"VERIFIED"}
+        where:{orgId:org.id,status:"VERIFIED"},
+        orderBy:{hostname:"asc"}
     });
    return verifiedDomain?.hostname ?? `${org.slug}.${env.APP_APEX}`;
 }
@@ -80,4 +81,12 @@ export async function resolvePrimaryHost(org:Organization):Promise<string>{
 export function buildOrigin(host: string): string {
   const port = env.PUBLIC_PORT ? `:${env.PUBLIC_PORT}` : "";
   return `${env.PUBLIC_SCHEME}://${host}${port}`;
+}
+
+// Every org in one agency tree, parents before children
+export async function findOrgsInTree(rootOrgId:string):Promise<Organization[]>{
+    return prisma.organization.findMany({
+        where:{rootOrgId},
+        orderBy:{path:"asc"}
+    })
 }

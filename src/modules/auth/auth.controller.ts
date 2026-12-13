@@ -9,9 +9,10 @@ import { redis } from "../../lib/redis";
 import { effectiveRole, pickLoginTarget } from "../org/authorize";
 import { findMembershipsWithPath } from "../org/membership.store";
 import { buildOrigin, findOrgById, resolvePrimaryHost } from "../org/org.store";
-import { createHandoffCode, exchangeHandoffCode } from "./handoff.service";
+import { buildHandoffRedirect, createHandoffCode, exchangeHandoffCode } from "./handoff.service";
 import type { OrgRole } from "../../types/org";
 import { getSessionVersion, revokeAllUsersSessions } from "./session.service";
+import { findReachableOrg, listReachableOrgs } from "./access.service";
 
 // Both tokens are created before either cookie is set, so a failure sets neither
 async function startSession(res: Response, user: PublicUser, orgId: string, orgRole: OrgRole) {
@@ -150,4 +151,24 @@ export async function logoutAll(req:Request,res:Response,next:NextFunction){
     } catch (error) {
         next(error);
     }
+}
+
+
+export async function switchOrg(req:Request,res:Response,next:NextFunction){
+    try {
+       const org=await findReachableOrg(req.user!.sub,req.body.orgId);
+       res.json({redirectTo:await buildHandoffRedirect(req.user!.sub,org)})
+    } catch (error) {
+      next(error);
+    }
+}
+
+
+export async function listMyOrgs(req:Request,res:Response,next:NextFunction){
+   try {
+       const orgs=await listReachableOrgs(req.user!.sub);
+       res.json(orgs.map(org=>({...org,current:org.id ===req.user!.org})))
+   } catch (error) {
+      next(error);
+   }
 }

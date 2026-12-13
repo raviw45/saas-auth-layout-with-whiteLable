@@ -10,11 +10,21 @@ export interface MembershipGrant{
 
 const RANK: Record<OrgRole, number> = { MEMBER: 0, MANAGER: 1, ADMIN: 2, OWNER: 3 };
 
+
+// Is `path` the ancestor itself or somewhere beneath it?
+// The trailing "/" stops "/acme" from matching "/acme-corp"
+export function isWithin(path: string, ancestorPath: string): boolean {
+  return path === ancestorPath || path.startsWith(ancestorPath + "/");
+}
+
 // Does this grant reach the target node?
 export function covers(grant: MembershipGrant, targetPath: string): boolean {
   if (grant.scope === "NODE") return grant.orgPath === targetPath;
-  // The trailing "/" stops "/acme" from matching "/acme-corp"
-  return targetPath === grant.orgPath || targetPath.startsWith(grant.orgPath + "/");
+  return isWithin(targetPath,grant.orgPath);
+}
+
+export function hasAtLeast(role: OrgRole, min: OrgRole): boolean {
+  return RANK[role] >= RANK[min];
 }
 
 export function pickLoginTarget(grants:MembershipGrant[]):MembershipGrant | null{
@@ -34,3 +44,4 @@ export function effectiveRole(targetPath:string,grants:MembershipGrant[]): OrgRo
     }
     return best;
 }
+
