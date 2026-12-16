@@ -1,7 +1,7 @@
 import { buildApp } from "./app";
 import { env } from "./config/env";
-import { logger } from "./lib/logger";
-import { redis } from "./lib/redis";
+import { logger } from "./utils/logger";
+import { redis } from "./utils/redis";
 
 const app= buildApp();
 const server=app.listen(env.PORT,()=>{

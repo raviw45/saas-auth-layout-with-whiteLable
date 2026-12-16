@@ -1,9 +1,9 @@
-import { prisma } from "../src/lib/prisma";
-import { createOrg } from "../src/modules/org/org.store";
-import { assignMembership } from "../src/modules/org/membership.store";
-import { createUser } from "../src/modules/auth/user.store";
-import { hashPassword } from "../src/modules/auth/password.service";
-import { logger } from "../src/lib/logger";
+import { prisma } from "../src/utils/prisma";
+import { createOrg } from "../src/models/org.model";
+import { assignMembership } from "../src/models/membership.model";
+import { createUser } from "../src/models/user.model";
+import { hashPassword } from "../src/service/password.service";
+import { logger } from "../src/utils/logger";
 
 async function main() {
     // Re-runnable: wipes the same local tables setup.ts wipes before tests.

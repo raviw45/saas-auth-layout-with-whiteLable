@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    include: ["tests/**/*.test.ts"],
     exclude: ["node_modules", "dist", "src/generated"],
 
     // Vitest sets NODE_ENV=test, which src/config/env.ts rejects.
@@ -11,7 +11,7 @@ export default defineConfig({
     env: { NODE_ENV: "development" },
 
     // WARNING: wipes users and Redis before every test
-    setupFiles: ["./src/test/setup.ts"],
+    setupFiles: ["./tests/setup.ts"],
 
     // Test files share one Redis and Postgres, so run them one at a time
     fileParallelism: false,
