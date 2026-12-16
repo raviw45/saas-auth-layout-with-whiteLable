@@ -7,6 +7,7 @@ import { authRouter } from "./modules/auth/auth.routes";
 import { errorHandler } from "./middleware/errorHandler";
 import { verifyOrigin } from "./middleware/verifyorigin";
 import { resolveTenant } from "./middleware/resolvetenant";
+import { orgRouter } from "./modules/org/org.route";
 
 export function buildApp(){
     const app=express();
@@ -28,11 +29,15 @@ export function buildApp(){
     app.use(resolveTenant); // before verifyOrigin: tenant resolution doesn't depend on CSRF
     app.use(verifyOrigin);
 
+
+    // Manual Endpoints
+    app.use("/auth",authRouter);
+    app.use("/orgs",orgRouter);
+
+
     if (env.NODE_ENV !== "production") { // scaffolding, delete once resolveTenant is trusted
         app.get("/debug/tenant", (req, res) => res.json({ tenant: req.tenant }));
     }
-
-    app.use("/auth", authRouter);
 
     app.use(errorHandler); // must be last
 

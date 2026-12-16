@@ -1,7 +1,7 @@
 import { AppError } from "../../errors/AppError";
 import { prisma } from "../../lib/prisma";
-import { MemberScope, OrgRole } from "../../types/org";
-import { MembershipGrant } from "./authorize";
+import type { MemberScope, OrgRole } from "../../types/org";
+import type { MembershipGrant } from "./authorize";
 import { findOrgById } from "./org.store";
 
 export async function assignMembership(
@@ -36,7 +36,11 @@ export async function assignMembership(
         }})
     }
 
+const byUserAndOrg = (userId: string, orgId: string) => ({ userId_orgId: { userId, orgId } });
 
+export async function findMembership(userId: string, orgId: string) {
+    return prisma.membership.findUnique({ where: byUserAndOrg(userId, orgId) });
+}
 
     export async function findMembershipsWithPath(userId:string):
     Promise<MembershipGrant[]>
@@ -54,3 +58,28 @@ export async function assignMembership(
             orgPath: m.org.path,
         }))
     }
+
+
+
+export async function listMembers(orgId: string) {
+    return prisma.membership.findMany({
+        where: { orgId },
+        include: { user: { select: { id: true, name: true, email: true } } },
+        orderBy: { user: { email: "asc" } },
+    });
+}
+
+
+
+export async function updateMembership(
+    userId: string,
+    orgId: string,
+    changes: { role?: OrgRole; scope?: MemberScope },
+) {
+    return prisma.membership.update({ where: byUserAndOrg(userId, orgId), data: changes });
+}
+
+
+export async function deleteMembership(userId: string, orgId: string): Promise<void> {
+    await prisma.membership.delete({ where: byUserAndOrg(userId, orgId) });
+}

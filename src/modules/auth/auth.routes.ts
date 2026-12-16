@@ -3,7 +3,7 @@ import { validate } from "../../middleware/validate";
 import { authenticate } from "../../middleware/authenticate";
 import { authLimiter, strictAuthLimiter } from "../../middleware/rateLimit";
 import { registerSchema, loginSchema, switchOrgSchema } from "./auth.schema";
-import { register, login, me, logout, refresh, callback, logoutAll, switchOrg } from "./auth.controller";
+import { register, login, me, logout, refresh, callback, logoutAll, switchOrg, listMyOrgs } from "./auth.controller";
 
 export const authRouter = Router();
 
