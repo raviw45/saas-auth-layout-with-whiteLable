@@ -12,105 +12,330 @@ datasource db {
   provider = "postgresql"
 }
 
-enum OrgType{
-    AGENCY
-    BRANCH
-    SUBAGENCY
+enum OrgType {
+  AGENCY
+  BRANCH
+  SUBAGENCY
 }
 
 enum OrgRole {
-    OWNER
-    ADMIN
-    MANAGER
-    MEMBER
+  OWNER
+  ADMIN
+  MANAGER
+  MEMBER
 }
 
 enum Role {
-    SUPER_ADMIN
-    USER
-    ADMIN
+  SUPER_ADMIN
+  USER
+  ADMIN
 }
 
-enum MemberScope{
-    SUBTREE
-    NODE
+enum MemberScope {
+  SUBTREE
+  NODE
 }
 
-enum DomainStatus{
-    PENDING
-    VERIFIED
+enum DomainStatus {
+  PENDING
+  VERIFIED
 }
 
-model User{
-    id           String   @id @default(uuid())
-    name         String
-    email        String   @unique
-    passwordHash String
-    role         Role     @default(USER)
-    memberships  Membership[]   // NEW
+model User {
+  id           String       @id @default(uuid())
+  name         String
+  email        String       @unique
+  passwordHash String
+  role         Role         @default(USER)
+  memberships  Membership[] // NEW
+  userRoles    UserRole[]
 
-    @@map("users")
+  @@map("users")
 }
-
 
 model Organization {
-    id           String         @id @default(uuid())
-    type         OrgType
-    name         String
-    slug         String         @unique
-    parentId     String?
-    parent       Organization?  @relation("Tree", fields: [parentId], references: [id])
-    children     Organization[] @relation("Tree")
-    path         String         @unique
-    depth        Int
-    rootOrgId    String
-    isWhiteLabel Boolean        @default(false)
+  id           String         @id @default(uuid())
+  type         OrgType
+  name         String
+  slug         String         @unique
+  parentId     String?
+  parent       Organization?  @relation("Tree", fields: [parentId], references: [id])
+  children     Organization[] @relation("Tree")
+  path         String         @unique
+  depth        Int
+  rootOrgId    String
+  isWhiteLabel Boolean        @default(false)
 
-    branding    Branding?
-    domains     Domain[]
-    memberships Membership[]
+  branding     Branding?
+  domains      Domain[]
+  memberships  Membership[]
+  roles        AccessRole[]
+  userRoles    UserRole[]
+  subscription Subscription?
+  moduleGrants OrgModuleGrant[]
 
-    @@index([path])
-    @@index([rootOrgId])
-    @@map("organizations")
+  @@index([path])
+  @@index([rootOrgId])
+  @@map("organizations")
 }
-
 
 model Membership {
-    id     String      @id @default(uuid())
-    userId String
-    orgId  String
-    role   OrgRole
-    scope  MemberScope @default(SUBTREE)
+  id     String      @id @default(uuid())
+  userId String
+  orgId  String
+  role   OrgRole
+  scope  MemberScope @default(SUBTREE)
 
-    user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-    org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
-    @@unique([userId, orgId])
-    @@map("memberships")
+  @@unique([userId, orgId])
+  @@map("memberships")
 }
 
-
 model Domain {
-    id       String       @id @default(uuid())
-    orgId    String
-    hostname String       @unique
-    status   DomainStatus @default(PENDING)
-    txtToken String       @default(uuid())
+  id       String       @id @default(uuid())
+  orgId    String
+  hostname String       @unique
+  status   DomainStatus @default(PENDING)
+  txtToken String       @default(uuid())
 
-    org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
-    @@map("domains")
+  @@map("domains")
 }
 
 model Branding {
-    id      String  @id @default(uuid())
-    orgId   String  @unique
-    logoUrl String?
-    primary String?
-    appName String?
+  id      String  @id @default(uuid())
+  orgId   String  @unique
+  logoUrl String?
+  primary String?
+  appName String?
 
-    org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
-    @@map("brandings")
+  @@map("brandings")
+}
+
+// ============================================================================
+// Authorization: modules, permissions, plans, roles
+// Everything below is data. Adding a module, a role or a plan never needs a deploy.
+// ============================================================================
+
+// MANAGE implies the other four on the same resource (expanded when claims are built)
+enum PermissionAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  MANAGE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum PlanInterval {
+  MONTH
+  YEAR
+}
+
+// A sellable unit of the product: "hotel", "flight", "admissions", "enquiries"...
+model Module {
+  id          String  @id @default(uuid())
+  key         String  @unique
+  name        String
+  description String?
+  isActive    Boolean @default(true)
+  isCore      Boolean @default(false) // core modules are on for every org, whatever the plan
+
+  resources Resource[]
+  plans     PlanModule[]
+  grants    OrgModuleGrant[]
+  templates RoleTemplate[]
+
+  @@map("modules")
+}
+
+// A thing you act on inside a module: "booking", "property", "guest"
+model Resource {
+  id       String @id @default(uuid())
+  moduleId String
+  key      String
+  name     String
+
+  module      Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  permissions Permission[]
+
+  @@unique([moduleId, key])
+  @@map("resources")
+}
+
+model Permission {
+  id         String           @id @default(uuid())
+  resourceId String
+  action     PermissionAction
+
+  resource  Resource             @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  templates TemplatePermission[]
+  roles     RolePermission[]
+
+  @@unique([resourceId, action])
+  @@map("permissions")
+}
+
+model Plan {
+  id          String       @id @default(uuid())
+  key         String       @unique
+  name        String
+  description String?
+  priceMinor  Int          @default(0) // smallest currency unit; payment provider is chosen elsewhere
+  currency    String       @default("INR")
+  interval    PlanInterval @default(MONTH)
+  isActive    Boolean      @default(true)
+  isPublic    Boolean      @default(true) // false = custom deal, not listed for self-serve
+
+  modules       PlanModule[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model PlanModule {
+  planId   String
+  moduleId String
+  limits   Json? // optional per-module caps, e.g. {"bookingsPerMonth": 500}
+
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@id([planId, moduleId])
+  @@map("plan_modules")
+}
+
+// What an org bought. Payment-provider neutral: the billing service fills the provider fields.
+model Subscription {
+  id                     String             @id @default(uuid())
+  orgId                  String             @unique
+  planId                 String
+  status                 SubscriptionStatus @default(ACTIVE)
+  currentPeriodEnd       DateTime?
+  billedToOrgId          String? // the agency that pays, when it is not the org itself
+  provider               String? // "razorpay" | "stripe" | "paypal" | "manual"
+  providerCustomerId     String?
+  providerSubscriptionId String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  plan Plan         @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+// Superadmin override per org: enabled=false switches a module off even when the plan has it
+// (and for the org's whole subtree); enabled=true adds a module the plan does not include.
+model OrgModuleGrant {
+  orgId    String
+  moduleId String
+  enabled  Boolean
+
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  module Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, moduleId])
+  @@map("org_module_grants")
+}
+
+// Platform-owned starting point that orgs get a copy of
+model RoleTemplate {
+  id          String  @id @default(uuid())
+  key         String  @unique
+  name        String
+  description String?
+  moduleId    String? // set = a module-specific role such as "Hotel Clerk"
+  isWildcard  Boolean @default(false) // every permission of every enabled module
+  autoSeed    Boolean @default(false) // copied into every new org
+
+  module      Module?              @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  permissions TemplatePermission[]
+  roles       AccessRole[]
+
+  @@map("role_templates")
+}
+
+model TemplatePermission {
+  templateId   String
+  permissionId String
+
+  template   RoleTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  permission Permission   @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([templateId, permissionId])
+  @@map("template_permissions")
+}
+
+// An org's live role. Orgs edit these, never the platform templates.
+model AccessRole {
+  id                String   @id @default(uuid())
+  orgId             String
+  name              String
+  description       String?
+  basedOnTemplateId String?
+  isSystem          Boolean  @default(false) // seeded from an autoSeed template; locked
+  isWildcard        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  org         Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  template    RoleTemplate?    @relation(fields: [basedOnTemplateId], references: [id], onDelete: SetNull)
+  permissions RolePermission[]
+  userRoles   UserRole[]
+
+  @@unique([orgId, name])
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId String
+  orgId  String
+  roleId String
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  role AccessRole   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, orgId, roleId])
+  @@index([orgId, roleId])
+  @@map("user_roles")
+}
+
+// Append-only record of every authorization change
+model AuditEvent {
+  id            String   @id @default(uuid())
+  actorId       String?
+  orgId         String?
+  action        String
+  targetType    String
+  targetId      String?
+  before        Json?
+  after         Json?
+  transactionId String?
+  createdAt     DateTime @default(now())
+
+  @@index([orgId, createdAt])
+  @@map("audit_events")
 }

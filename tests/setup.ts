@@ -11,6 +11,7 @@ import { afterAll, beforeEach } from "vitest";
 import { env } from "../src/config/env";
 import { prisma } from "../src/utils/prisma";
 import { redis } from "../src/utils/redis";
+import { seedCatalog } from "../src/service/catalog.service";
 
 // Safety net: refuse to run against anything that is not on this machine
 for (const name of ["DATABASE_URL", "REDIS_URL"] as const) {
@@ -27,6 +28,13 @@ beforeEach(async () => {
   await prisma.branding.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.user.deleteMany();
+  // Catalog wipe (children first), then put the built-in module and templates back
+  await prisma.auditEvent.deleteMany();
+  await prisma.subscription.deleteMany();
+  await prisma.plan.deleteMany();
+  await prisma.roleTemplate.deleteMany();
+  await prisma.module.deleteMany();
+  await seedCatalog();
   await redis.flushdb();
 });
 

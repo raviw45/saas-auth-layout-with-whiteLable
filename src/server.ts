@@ -2,8 +2,10 @@ import { buildApp } from "./app";
 import { env } from "./config/env";
 import { logger } from "./utils/logger";
 import { redis } from "./utils/redis";
+import { seedCatalog } from "./service/catalog.service";
 
 const app= buildApp();
+await seedCatalog(); // idempotent: the built-in module and role templates must exist
 const server=app.listen(env.PORT,()=>{
     logger.info(`🚀 Server running in ${env.NODE_ENV} mode on port ${env.PORT}`)
 });

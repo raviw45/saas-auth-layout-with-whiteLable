@@ -34,3 +34,4 @@ export function refreshCookie(res: request.Response): string {
   if (!cookie) throw new Error("Response did not set a refresh token cookie");
   return cookie;
 }
+export const put = (path: string, host: string) => request(app).put(path).set("Host", host).set("Origin", originOf(host));

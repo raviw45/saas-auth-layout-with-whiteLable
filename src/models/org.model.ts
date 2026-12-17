@@ -1,6 +1,7 @@
 import { env } from "../config/env";
 import { prisma } from "../utils/prisma";
 import { Organization, OrgType } from "../types/org";
+import { seedSystemRoles } from "./role.model";
 
 export async function findOrgBySlug(slug:string):Promise<Organization | null>{
     return prisma.organization.findUnique({
@@ -31,7 +32,7 @@ export async function createOrg({type,name,slug,parentId,isWhiteLabel=false}:Cre
 
 if(!parentId){
         const id=crypto.randomUUID();
-        return prisma.organization.create({
+        const root=await prisma.organization.create({
             data:{
                 id,
                 name,
@@ -44,6 +45,8 @@ if(!parentId){
                 isWhiteLabel
             }
         })
+        await seedSystemRoles(root.id);
+        return root;
     }
 
 
@@ -53,7 +56,7 @@ if(!parentId){
         throw new Error("Parent organization not found");
     }
 
-    return prisma.organization.create({
+    const child=await prisma.organization.create({
         data:{
             type,
             name,
@@ -65,7 +68,8 @@ if(!parentId){
             isWhiteLabel
         }
     })
-
+    await seedSystemRoles(child.id);
+    return child;
 
 }
 
@@ -88,5 +92,13 @@ export async function findOrgsInTree(rootOrgId:string):Promise<Organization[]>{
     return prisma.organization.findMany({
         where:{rootOrgId},
         orderBy:{path:"asc"}
+    })
+}
+
+// Orgs at exactly these paths, ordered root first
+export async function findOrgsByPaths(paths:string[]):Promise<Organization[]>{
+    return prisma.organization.findMany({
+        where:{path:{in:paths}},
+        orderBy:{depth:"asc"}
     })
 }

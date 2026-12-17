@@ -3,6 +3,7 @@ import { createOrg } from "../src/models/org.model";
 import { assignMembership } from "../src/models/membership.model";
 import { createUser } from "../src/models/user.model";
 import { hashPassword } from "../src/service/password.service";
+import { seedCatalog } from "../src/service/catalog.service";
 import { logger } from "../src/utils/logger";
 
 async function main() {
@@ -13,6 +14,7 @@ async function main() {
     await prisma.branding.deleteMany();
     await prisma.organization.deleteMany();
     await prisma.user.deleteMany();
+    await seedCatalog(); // built-in module + Owner/Admin/Manager/Member templates; must exist before orgs
 
     const acme = await createOrg({ type: "AGENCY", name: "Acme", slug: "acme" });
     const west = await createOrg({ type: "BRANCH", name: "West", slug: "acme-west", parentId: acme.id });
@@ -24,6 +26,10 @@ async function main() {
     const userA = await createUser("usera@example.com", passwordHash, "User A");
     const userB = await createUser("userb@example.com", passwordHash, "User B");
     const userC = await createUser("userc@example.com", passwordHash, "User C");
+
+    const root = await createUser("admin@example.com", passwordHash, "Platform Admin");
+    await prisma.user.update({ where: { id: root.id }, data: { role: "SUPER_ADMIN" } });
+    await assignMembership(root.id, acme.id, "OWNER", "SUBTREE"); // a superadmin signs in through an org like anyone else
 
     await assignMembership(userA.id, acme.id, "ADMIN", "SUBTREE");   // reaches West, Nova, Peak too
     await assignMembership(userB.id, west.id, "MANAGER", "NODE");    // confined to West, still inside Acme's tree

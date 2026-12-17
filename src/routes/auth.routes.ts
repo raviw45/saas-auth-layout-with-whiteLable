@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { validate } from "../middleware/validate.middleware";
 import { authenticate } from "../middleware/authenticate.middleware";
+import { loadClaims } from "../middleware/load-claims.middleware";
 import { authLimiter, strictAuthLimiter, userLimiter } from "../middleware/rate-limit.middleware";
 import { registerSchema, loginSchema, switchOrgSchema } from "../validations/auth.validation";
-import { register, login, me, logout, refresh, callback, logoutAll, switchOrg, listMyOrgs } from "../controller/auth.controller";
+import { claimsHandler, register, login, me, logout, refresh, callback, logoutAll, switchOrg, listMyOrgs } from "../controller/auth.controller";
 
 export const authRouter = Router();
 
@@ -18,3 +19,4 @@ authRouter.post("/logout", logout);
 authRouter.post("/logout-all", authenticate, userLimiter, logoutAll);
 authRouter.get("/orgs", authenticate, userLimiter, listMyOrgs);
 authRouter.post("/switch", authenticate, userLimiter, validate({ body: switchOrgSchema }), switchOrg);
+authRouter.get("/claims", authenticate, userLimiter, loadClaims, claimsHandler); // what this user may do at this tenant

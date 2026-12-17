@@ -120,6 +120,10 @@ export function me(req: Request, res: Response) {
   sendResponse(req, res, 200, "Current session", req.user);
 }
 
+export function claimsHandler(req: Request, res: Response) {
+  sendResponse(req, res, 200, "Current claims", req.claims);
+}
+
 export async function logout(req: Request, res: Response) {
   const refreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE];
   if (refreshToken) {

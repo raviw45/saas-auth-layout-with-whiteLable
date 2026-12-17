@@ -20,7 +20,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     if(payload.sv !== await getSessionVersion(payload.sub)){
         throw new ApiError(401,"Not authenticated!");
     }
-    req.user = { sub: payload.sub, email: payload.email, role: payload.role, org: payload.org, orgRole: payload.orgRole };
+    req.user = { sub: payload.sub, email: payload.email, role: payload.role, org: payload.org, orgRole: payload.orgRole, sv: payload.sv };
     next();
   } catch {
     // One generic message for every failure reason — missing cookie, expired,

@@ -3,6 +3,7 @@ import { prisma } from "../utils/prisma";
 import type { MemberScope, OrgRole } from "../types/org";
 import type { MembershipGrant } from "../utils/authorize";
 import { findOrgById } from "./org.model";
+import { removeUserRolesAt, syncSystemRole } from "./role.model";
 
 export async function assignMembership(
     userId: string,
@@ -28,12 +29,14 @@ export async function assignMembership(
         }
 
 
-        return prisma.membership.create({data:{
+        const membership=await prisma.membership.create({data:{
             userId,
             orgId,
             role,
             scope
         }})
+        await syncSystemRole(userId,orgId,role);
+        return membership;
     }
 
 const byUserAndOrg = (userId: string, orgId: string) => ({ userId_orgId: { userId, orgId } });
@@ -76,10 +79,13 @@ export async function updateMembership(
     orgId: string,
     changes: { role?: OrgRole; scope?: MemberScope },
 ) {
-    return prisma.membership.update({ where: byUserAndOrg(userId, orgId), data: changes });
+    const updated = await prisma.membership.update({ where: byUserAndOrg(userId, orgId), data: changes });
+    if (changes.role) await syncSystemRole(userId, orgId, changes.role);
+    return updated;
 }
 
 
 export async function deleteMembership(userId: string, orgId: string): Promise<void> {
     await prisma.membership.delete({ where: byUserAndOrg(userId, orgId) });
+    await removeUserRolesAt(userId, orgId);
 }
