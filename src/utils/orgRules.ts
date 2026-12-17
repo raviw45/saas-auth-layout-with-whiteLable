@@ -17,3 +17,26 @@ export function slugProblem(slug: string): string | null {
   }
   return null;
 }
+
+// One DNS label: 1–63 chars, no hyphen at either end
+const LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function normalizeHostname(input: string): string {
+  return input.trim().toLowerCase().replace(/\.$/, ""); // "Agency.COM." -> "agency.com"
+}
+
+export function hostnameProblem(host: string): string | null {
+  if (host.length > 253) return "Domain name is too long";
+
+  const labels = host.split(".");
+  if (labels.length < 2 || !labels.every((label) => LABEL_PATTERN.test(label))) {
+    return "Enter a valid domain name like app.example.com";
+  }
+  if (/^\d+$/.test(labels[labels.length - 1] ?? "")) {
+    return "IP addresses cannot be used as custom domains";
+  }
+  if (host === env.APP_APEX || host.endsWith(`.${env.APP_APEX}`) || host === env.AUTH_HOST) {
+    return "Platform domains cannot be added as custom domains";
+  }
+  return null;
+}

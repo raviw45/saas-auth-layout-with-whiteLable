@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import { slugProblem } from "../utils/orgRules";
+import { hostnameProblem, normalizeHostname, slugProblem } from "../utils/orgRules";
 
 // Zod wrapper around the plain rule function in utils/orgRules.ts
 export const slugSchema = z.string().superRefine((value, ctx) => {
@@ -9,6 +9,16 @@ export const slugSchema = z.string().superRefine((value, ctx) => {
 
 export const orgIdParams = z.object({ orgId: z.uuid() });
 export const memberParams = orgIdParams.extend({ userId: z.uuid() });
+export const domainParams = orgIdParams.extend({ domainId: z.uuid() });
+// Trims, lowercases and drops a trailing dot first, then checks the result
+export const hostnameSchema = z
+  .string()
+  .transform(normalizeHostname)
+  .superRefine((value, ctx) => {
+    const problem = hostnameProblem(value);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  });
+
 const orgRole = z.enum(["OWNER", "ADMIN", "MANAGER", "MEMBER"]);
 const memberScope = z.enum(["SUBTREE", "NODE"]);
 
@@ -35,3 +45,5 @@ export const updateMemberSchema = z
 export type CreateOrgBody=z.infer<typeof createOrgSchema>;
 export type AddMemberBody = z.infer<typeof addMemberSchema>;
 export type UpdateMemberBody = z.infer<typeof updateMemberSchema>;
+
+export const addDomainSchema = z.object({ hostname: hostnameSchema });

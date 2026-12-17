@@ -44,3 +44,14 @@ export const strictAuthLimiter = rateLimit({
     store: redisStore("rl:strict:"),
     handler: rateLimitHandler,
 });
+
+// Verifying a domain makes a real DNS lookup, so it is cheap to abuse.
+// Its own prefix keeps these counts separate from the login limiter.
+export const domainVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: redisStore("rl:domain-verify:"),
+    handler: rateLimitHandler,
+});
