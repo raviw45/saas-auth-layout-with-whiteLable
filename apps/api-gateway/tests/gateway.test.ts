@@ -13,7 +13,7 @@ const claims = (modules: string[]): Claims => ({ sub: "u1", org: "o1", orgPath: 
 
 let authStub: Server;
 let upstream: Server;
-let seen: { url?: string; method?: string; headers: IncomingHttpHeaders } | null;
+let seen: { url?: string; method?: string; headers: IncomingHttpHeaders; body?: string } | null;
 let authSeen: { url?: string; headers: IncomingHttpHeaders } | null;
 
 const listen = (server: Server, port: number) => new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
@@ -26,15 +26,23 @@ beforeAll(async () => {
       if (req.headers["x-internal-key"] !== KEY) return void res.writeHead(404).end("{}");
       const session = /session=(\w+)/.exec(req.headers.cookie ?? "")?.[1];
       if (!session) return void res.writeHead(401).end("{}");
+      if (session === "boom") return void res.writeHead(500).end("oops");
+      if (session === "empty") return void res.end(JSON.stringify({ context: {}, response: null }));
+      if (session === "junk") return void res.end("<html>not json</html>");
+      if (session === "other") return void res.end(JSON.stringify({ context: {}, response: { ...claims(["demo"]), sub: "u2", org: "o2" } }));
       const c = claims(session === "nomodule" ? ["platform"] : ["platform", "demo"]);
       return void res.end(JSON.stringify({ context: {}, response: c }));
     }
     res.end(JSON.stringify({ from: "auth-stub", url: req.url }));
   });
   upstream = createServer((req, res) => {
-    seen = { url: req.url, method: req.method, headers: req.headers };
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ ok: true }));
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      seen = { url: req.url, method: req.method, headers: req.headers, body: Buffer.concat(chunks).toString() };
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ok: true }));
+    });
   });
   await listen(authStub, 47001);
   await listen(upstream, 47002);
@@ -128,5 +136,86 @@ describe("auth surface", () => {
   it("never exposes /internal", async () => {
     await get("/internal/introspect").set("x-internal-key", KEY).expect(404);
     expect(authSeen).toBeNull();
+  });
+});
+
+describe("introspection failures", () => {
+  it("an auth-service error is a 502, never a pass-through", async () => {
+    await get("/api/demo/items").set("Cookie", "session=boom").expect(502);
+    expect(seen).toBeNull();
+  });
+
+  it("an unreadable or empty answer is refused without reaching the service", async () => {
+    await get("/api/demo/items").set("Cookie", "session=empty").expect(401);
+    await get("/api/demo/items").set("Cookie", "session=junk").expect(502);
+    expect(seen).toBeNull();
+  });
+
+  it("an unreachable auth service is a 502", async () => {
+    await new Promise((r) => authStub.close(r));
+    try {
+      await get("/api/demo/items").set("Cookie", "session=abc").expect(502);
+      expect(seen).toBeNull();
+    } finally {
+      await listen(authStub, 47001);
+    }
+  });
+
+  it("each request is introspected on its own: no claims leak between users", async () => {
+    await get("/api/demo/items").set("Cookie", "session=abc").expect(200);
+    expect(verifyClaims(seen!.headers, SIGNING, "GET").sub).toBe("u1");
+    await get("/api/demo/items").set("Cookie", "session=other").expect(200);
+    expect(verifyClaims(seen!.headers, SIGNING, "GET")).toMatchObject({ sub: "u2", org: "o2" });
+  });
+});
+
+describe("what reaches the domain service", () => {
+  it("streams the request body through untouched", async () => {
+    const body = JSON.stringify({ name: "x".repeat(5000), unicode: "ñ✓" });
+    await post("/api/demo/items").set("Cookie", "session=abc").set("content-type", "application/json").send(body).expect(200);
+    expect(seen?.body).toBe(body);
+  });
+
+  it("removes client-supplied forwarding headers and sets its own transaction id", async () => {
+    await get("/api/demo/items").set("Cookie", "session=abc").set("X-Forwarded-Host", "evil.test").set("X-Forwarded-Proto", "https").set("X-Transaction-Id", "not-a-uuid").expect(200);
+    expect(seen?.headers["x-forwarded-host"]).toBeUndefined();
+    expect(seen?.headers["x-transaction-id"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(seen?.headers["x-transaction-id"]).not.toBe("not-a-uuid");
+  });
+
+  it("a signature cannot be reused for a different verb", async () => {
+    await get("/api/demo/items").set("Cookie", "session=abc").expect(200);
+    const headers = seen!.headers;
+    expect(() => verifyClaims(headers, SIGNING, "DELETE")).toThrow();
+  });
+
+  it("passes the upstream's status and body back to the caller", async () => {
+    const res = await get("/api/demo/items").set("Cookie", "session=abc").expect(200);
+    expect(res.body).toEqual({ ok: true });
+  });
+});
+
+describe("gateway basics", () => {
+  it("serves /health without touching any service", async () => {
+    const res = await request(app).get("/health").expect(200);
+    expect(res.body.response).toEqual({ ok: true });
+    expect(authSeen).toBeNull();
+    expect(seen).toBeNull();
+  });
+
+  it("answers an unknown path in the standard envelope, with security headers and a transaction id", async () => {
+    const res = await request(app).get("/nothing/here").expect(404);
+    expect(res.body.context).toMatchObject({ statusCode: 404 });
+    expect(res.headers["x-transaction-id"]).toBeTruthy();
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["x-powered-by"]).toBeUndefined();
+  });
+
+  it("only answers CORS for the configured client origin", async () => {
+    const ok = await request(app).get("/health").set("Origin", "http://localhost:3000");
+    expect(ok.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
+    expect(ok.headers["access-control-allow-credentials"]).toBe("true");
+    const bad = await request(app).get("/health").set("Origin", "http://evil.test");
+    expect(bad.headers["access-control-allow-origin"]).not.toBe("http://evil.test");
   });
 });

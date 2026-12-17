@@ -1,15 +1,17 @@
 import { createServer, type Server } from "node:http";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { signClaims, type Claims } from "@platform/shared";
 import { buildApp } from "../src/app";
 import { prisma } from "../src/prisma";
 import { MOCK_SIGNATURE_HEADER, signMockBody } from "../src/providers/mock";
+import { provider } from "../src/providers";
 
 const SECRET = "s".repeat(40);
 const WEBHOOK_SECRET = "w".repeat(32);
 const PAID_PLAN = "11111111-1111-4111-8111-111111111111";
 const FREE_PLAN = "22222222-2222-4222-8222-222222222222";
+const YEAR_PLAN = "44444444-4444-4444-8444-444444444444";
 const HIDDEN_PLAN = "33333333-3333-4333-8333-333333333333";
 const ACME = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const WEST = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -19,6 +21,7 @@ const OTHER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const plans: Record<string, object> = {
   [PAID_PLAN]: { id: PAID_PLAN, key: "pro", name: "Pro", priceMinor: 99900, currency: "INR", interval: "MONTH", isActive: true, isPublic: true },
   [FREE_PLAN]: { id: FREE_PLAN, key: "free", name: "Free", priceMinor: 0, currency: "INR", interval: "MONTH", isActive: true, isPublic: true },
+  [YEAR_PLAN]: { id: YEAR_PLAN, key: "annual", name: "Annual", priceMinor: 999000, currency: "INR", interval: "YEAR", isActive: true, isPublic: true },
   [HIDDEN_PLAN]: { id: HIDDEN_PLAN, key: "deal", name: "Deal", priceMinor: 100, currency: "INR", interval: "YEAR", isActive: true, isPublic: false },
 };
 const orgs: Record<string, object> = {
@@ -180,5 +183,90 @@ describe("payments", () => {
 
   it("needs gateway claims", async () => {
     await request(app).get("/payments").expect(401);
+  });
+});
+
+describe("more checkout cases", () => {
+  it("validates the request body", async () => {
+    await call("post", "/checkout").send({}).expect(400);
+    await call("post", "/checkout").send({ planId: "nope" }).expect(400);
+    await call("post", "/checkout").send({ planId: PAID_PLAN, orgId: "nope" }).expect(400);
+    expect(await prisma.payment.count()).toBe(0);
+  });
+
+  it("buying for your own org by id behaves like omitting it", async () => {
+    const { payment } = await pay(PAID_PLAN, ACME);
+    expect(payment).toMatchObject({ orgId: ACME, payerOrgId: ACME });
+  });
+
+  it("a yearly plan gives a year", async () => {
+    const { payment } = await pay(YEAR_PLAN);
+    await webhook({ type: "payment.succeeded", ref: payment.providerRef }).expect(200);
+    expect(new Date(activations[0]!.body.currentPeriodEnd as string).getTime()).toBeGreaterThan(Date.now() + 364 * 86400_000);
+  });
+
+  it("an unknown plan or org lookup failure never creates a payment row", async () => {
+    await call("post", "/checkout").send({ planId: crypto.randomUUID() }).expect(404);
+    await call("post", "/checkout").send({ planId: PAID_PLAN, orgId: crypto.randomUUID() }).expect(404);
+    expect(await prisma.payment.count()).toBe(0);
+  });
+
+  it("a provider outage answers 502 and leaves no payable PENDING payment", async () => {
+    vi.spyOn(provider, "createCheckout").mockRejectedValueOnce(new Error("provider down"));
+    await call("post", "/checkout").send({ planId: PAID_PLAN }).expect(502);
+    const rows = await prisma.payment.findMany();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "FAILED", providerRef: null });
+  });
+});
+
+describe("webhook input handling", () => {
+  const signed = (raw: string) => request(app).post("/webhooks/mock").set("content-type", "application/json").set(MOCK_SIGNATURE_HEADER, signMockBody(WEBHOOK_SECRET, raw)).send(raw);
+
+  it("an authentic but unreadable payload is a 400, not a 500", async () => {
+    await signed("{not json").expect(400);
+  });
+
+  it("an empty body is refused", async () => {
+    await request(app).post("/webhooks/mock").expect(400);
+  });
+
+  it("events we do not model are acknowledged and ignored", async () => {
+    const res = await signed(JSON.stringify({ type: "something.else", ref: "x" })).expect(200);
+    expect(res.body.response).toEqual({ handled: false });
+    await signed(JSON.stringify({ type: "payment.succeeded" })).expect(200); // no reference
+  });
+
+  it("a missing signature is 401", async () => {
+    await request(app).post("/webhooks/mock").set("content-type", "application/json").send("{}").expect(401);
+  });
+
+  it("webhooks do not need (and ignore) gateway claims", async () => {
+    const { payment } = await pay();
+    await webhook({ type: "payment.succeeded", ref: payment.providerRef }).set(signClaims(claims({ permissions: [] }), SECRET, "POST")).expect(200);
+    expect(activations).toHaveLength(1);
+  });
+});
+
+describe("payment queries", () => {
+  it("returns one payment to its payer, honours limit, and validates it", async () => {
+    const a = (await pay()).payment;
+    await pay();
+    expect((await call("get", `/payments/${a.id}`)).body.response.id).toBe(a.id);
+    expect((await call("get", "/payments?limit=1")).body.response).toHaveLength(1);
+    await call("get", "/payments?limit=0").expect(400);
+    await call("get", "/payments?limit=1000").expect(400);
+    await call("get", "/payments/not-a-uuid").expect(400);
+    await call("get", `/payments/${crypto.randomUUID()}`).expect(404);
+  });
+
+  it("listing needs billing.payment.read", async () => {
+    await call("get", "/payments", claims({ permissions: [] })).expect(403);
+  });
+
+  it("newest first", async () => {
+    const first = (await pay()).payment;
+    const second = (await pay()).payment;
+    expect((await call("get", "/payments")).body.response.map((p: { id: string }) => p.id)).toEqual([second.id, first.id]);
   });
 });

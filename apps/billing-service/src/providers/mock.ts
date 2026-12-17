@@ -20,7 +20,12 @@ export const createMockProvider = (secret: string): PaymentProvider => ({
     const expected = Buffer.from(signMockBody(secret, rawBody));
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new ApiError(401, "Invalid signature");
 
-    const body = JSON.parse(rawBody.toString()) as { type?: string; ref?: string; amountMinor?: number; currency?: string };
+    let body: { type?: string; ref?: string; amountMinor?: number; currency?: string };
+    try {
+      body = JSON.parse(rawBody.toString());
+    } catch {
+      throw new ApiError(400, "Invalid payload"); // authentic but unreadable: not a retry-able server error
+    }
     if ((body.type !== "payment.succeeded" && body.type !== "payment.failed") || !body.ref) return null;
     return { type: body.type, providerRef: body.ref, amountMinor: body.amountMinor, currency: body.currency };
   },

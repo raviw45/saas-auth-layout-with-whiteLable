@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "tests/*"
 
 # pnpm 10 skips dependency install scripts unless listed; these need their native/binary step
 onlyBuiltDependencies:

@@ -58,6 +58,22 @@ GET /api/billing/payments[/:id]               needs billing.payment.read; payer 
 - **White-label / branches:** the payer is the org you are signed in to; you may buy for yourself or any org beneath you (`billedToOrgId` records who pays). Orgs outside your tree answer 404. Free plans activate immediately.
 - Billing is a core module, so every org can pay before it owns any plan.
 
+## Tests
+
+```bash
+pnpm test                 # every package, one at a time (they share the local databases)
+pnpm typecheck
+pnpm --filter @platform/e2e test   # whole product: boots all four services as real processes
+```
+
+| Level | Where | What it proves |
+| --- | --- | --- |
+| Unit | `*/tests/unit`, `packages/shared/tests`, `billing-service/tests/period.test.ts` | pure logic: scope/role rules, permission keys, token handling, signed claims, error mapping, DNS record check, billing periods |
+| Integration | `auth-service/tests/integration`, `demo-service`, `billing-service`, `api-gateway` | each service over HTTP with real Postgres/Redis (other services are stubbed): auth flows, roles and permissions, plans and grants, claims caching and invalidation, internal API, payments and webhooks, proxy behaviour and failure modes |
+| End to end | `tests/e2e` | real processes through the gateway: sign-in, CRUD, role changes taking effect at once, kill switch, plan purchase with signed webhook, CSRF, tenant isolation, logout-everywhere |
+
+**The test suites wipe the local development databases and Redis** (each refuses to run against a non-local host). `pnpm db:seed` restores sample data afterwards.
+
 ## Add a service
 
 Copy `apps/demo-service`, rename, point its Prisma schema at a new database (add it to `infra/postgres/init-databases.sql`), register the module and its resources through `POST /platform/modules` + `/platform/modules/:id/resources`, put it in a plan, and add `hotel=http://127.0.0.1:4020` to the gateway's `SERVICE_ROUTES`. Routes use `requires("hotel.booking.create")`; no auth code.

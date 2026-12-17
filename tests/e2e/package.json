@@ -1,0 +1,15 @@
+{
+  "name": "@platform/e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Boots every service as a real process and drives the whole product through the gateway. Wipes the local dev databases, like the service test suites do.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

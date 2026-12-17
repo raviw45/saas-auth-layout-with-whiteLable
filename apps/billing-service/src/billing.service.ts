@@ -3,16 +3,10 @@ import { activateSubscription, getOrg, getPlan } from "./auth-client";
 import { createPayment, findByProviderRef, setProviderRef, settle } from "./payment.model";
 import { provider } from "./providers";
 import { logger } from "./logger";
+import { addInterval } from "./period";
 
 // "/acme" covers "/acme" and "/acme/west", not "/acme-corp"
 const isWithin = (path: string, ancestor: string) => path === ancestor || path.startsWith(ancestor + "/");
-
-function periodEnd(from: Date, interval: string): Date {
-  const end = new Date(from);
-  if (interval === "YEAR") end.setUTCFullYear(end.getUTCFullYear() + 1);
-  else end.setUTCMonth(end.getUTCMonth() + 1);
-  return end;
-}
 
 // Gives the org the plan it paid for. Safe to run twice: the period is computed from paidAt, not "now".
 async function activate(p: { orgId: string; payerOrgId: string; planId: string; interval: string; provider: string; paidAt: Date | null }) {
@@ -20,7 +14,7 @@ async function activate(p: { orgId: string; payerOrgId: string; planId: string; 
   await activateSubscription(p.orgId, {
     planId: p.planId,
     status: "ACTIVE",
-    currentPeriodEnd: periodEnd(paidAt, p.interval).toISOString(),
+    currentPeriodEnd: addInterval(paidAt, p.interval).toISOString(),
     billedToOrgId: p.payerOrgId,
     provider: p.provider,
   });
@@ -53,7 +47,13 @@ export async function startCheckout(claims: Claims, input: { planId: string; org
   }
 
   const payment = await createPayment({ ...base, provider: provider.key });
-  const checkout = await provider.createCheckout({ paymentId: payment.id, amountMinor: plan.priceMinor, currency: plan.currency, description: `${plan.name} (${plan.interval.toLowerCase()})` });
+  const checkout = await provider
+    .createCheckout({ paymentId: payment.id, amountMinor: plan.priceMinor, currency: plan.currency, description: `${plan.name} (${plan.interval.toLowerCase()})` })
+    .catch(async (err: unknown) => {
+      await settle(payment.id, "FAILED"); // do not leave an unpayable PENDING row behind
+      logger.error({ err, paymentId: payment.id }, "provider checkout failed");
+      throw new ApiError(502, "Payment provider unavailable");
+    });
   await setProviderRef(payment.id, checkout.providerRef);
   return { paymentId: payment.id, status: payment.status, checkoutUrl: checkout.checkoutUrl };
 }
