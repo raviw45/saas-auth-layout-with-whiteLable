@@ -1,7 +1,0 @@
-{
-  // Production build: only src/ is compiled, into dist/ (so dist/server.js exists).
-  // tsconfig.json also covers tests/ for type-checking, but tests are never built.
-  "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist" },
-  "include": ["src"]
-}

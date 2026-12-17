@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm 10 skips dependency install scripts unless listed; these need their native/binary step
+onlyBuiltDependencies:
+  - argon2
+  - esbuild
+  - "@prisma/engines"
+  - prisma

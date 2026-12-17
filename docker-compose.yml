@@ -15,6 +15,7 @@ services:
       POSTGRES_DB: authapp
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     restart: unless-stopped
 
 volumes:

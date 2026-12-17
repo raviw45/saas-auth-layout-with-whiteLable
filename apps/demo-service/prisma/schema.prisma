@@ -1,0 +1,23 @@
+// Own database, owned by this service alone. No foreign keys into the auth database:
+// orgId and createdBy are plain ids taken from the signed claims.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Item {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String
+  description String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, createdAt])
+  @@map("items")
+}

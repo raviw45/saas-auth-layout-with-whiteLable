@@ -1,48 +1,15 @@
 {
-  "name": "auth-app",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "auth-platform",
+  "private": true,
+  "description": "Multi-tenant auth + authorization platform: gateway, auth service and domain services",
+  "packageManager": "pnpm@10.33.2",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "db:seed": "tsx prisma/seed.ts"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
-    "argon2": "^0.45.2",
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "express-rate-limit": "^8.7.5",
-    "helmet": "^8.3.0",
-    "ioredis": "^6.1.1",
-    "jose": "^6.3.0",
-    "pg": "^8.23.1",
-    "pino": "^10.4.0",
-    "pino-http": "^11.0.0",
-    "zod": "^4.6.7"
+    "dev": "turbo run dev --parallel",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:seed": "pnpm --filter @platform/auth-service db:seed"
   },
   "devDependencies": {
-    "@types/cookie-parser": "^1.4.10",
-    "@types/cors": "^2.8.19",
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
-    "@types/pg": "^8.23.1",
-    "@types/supertest": "^7.2.1",
-    "pino-pretty": "^13.2.0",
-    "prisma": "^7.10.1",
-    "supertest": "^7.3.2",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "turbo": "^2.5.0"
   }
 }
