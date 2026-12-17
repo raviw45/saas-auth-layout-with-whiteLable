@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../middleware/authenticate.middleware";
-import { authLimiter, domainVerifyLimiter } from "../middleware/rate-limit.middleware";
+import { authLimiter, domainVerifyLimiter, userLimiter } from "../middleware/rate-limit.middleware";
 import { requireOrgRole } from "../middleware/require-org-role.middleware";
 import { validate } from "../middleware/validate.middleware";
 import { addDomainSchema, addMemberSchema, createOrgSchema, domainParams, memberParams, orgIdParams, updateMemberSchema } from "../validations/org.validation";
@@ -11,7 +11,7 @@ export const orgRouter=Router();
 
 // Every route below needs a session that belongs to this tenant host.
 // Without authenticate, req.user is never set and requireOrgRole rejects everything.
-orgRouter.use(authLimiter, authenticate);
+orgRouter.use(authLimiter, authenticate, userLimiter);
 
 const admin=requireOrgRole("ADMIN");
 const manager=requireOrgRole("MANAGER");
