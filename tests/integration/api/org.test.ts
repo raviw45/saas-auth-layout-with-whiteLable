@@ -127,3 +127,15 @@ describe("DELETE /orgs/:orgId/members/:userId", () => {
     await del(`/orgs/${ids.west}/members/not-a-uuid`, host).set("Cookie", cookie).expect(400);
   });
 });
+
+describe("login with a chosen orgId", () => {
+  it("lets an agency admin pick a child org, and a node-scoped manager only their own", async () => {
+    const asA = await post("/auth/login").send({ email: "a@example.com", password: PASSWORD, orgId: ids.nova }).expect(200);
+    expect(new URL(asA.body.response.redirectTo).hostname).toBe("nova.localhost");
+
+    // B is MANAGER at West with NODE scope: Acme and Nova are out of reach
+    await post("/auth/login").send({ email: "b@example.com", password: PASSWORD, orgId: ids.acme }).expect(404);
+    await post("/auth/login").send({ email: "b@example.com", password: PASSWORD, orgId: ids.nova }).expect(404);
+    await post("/auth/login").send({ email: "b@example.com", password: PASSWORD, orgId: ids.west }).expect(200);
+  });
+});

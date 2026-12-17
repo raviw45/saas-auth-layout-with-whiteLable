@@ -98,6 +98,36 @@ describe("login handoff", () => {
     await signInAt(NOVA).then((res) => expect(res.status).toBe(401));
   });
 
+  it("lets login land directly on a chosen organization", async () => {
+    const novaId = (await prisma.organization.findUniqueOrThrow({ where: { slug: "nova" } })).id;
+
+    const res = await post("/auth/login").send({ ...credentials, orgId: novaId }).expect(200);
+
+    expect(new URL(res.body.response.redirectTo).hostname).toBe(NOVA);
+  });
+
+  it("still lands on the default organization when no orgId is sent", async () => {
+    const res = await post("/auth/login").send(credentials).expect(200);
+    expect(new URL(res.body.response.redirectTo).hostname).toBe(ACME);
+  });
+
+  it("refuses an orgId the user has no access to, with 404", async () => {
+    const globex = await createOrg({ type: "AGENCY", name: "Globex", slug: "globex" });
+
+    await post("/auth/login").send({ ...credentials, orgId: globex.id }).expect(404);
+  });
+
+  it("refuses an unknown orgId with 404 and a malformed one with 400", async () => {
+    await post("/auth/login").send({ ...credentials, orgId: "123e4567-e89b-42d3-a456-426614174000" }).expect(404);
+    await post("/auth/login").send({ ...credentials, orgId: "not-a-uuid" }).expect(400);
+  });
+
+  it("checks the password before looking at the orgId", async () => {
+    const novaId = (await prisma.organization.findUniqueOrThrow({ where: { slug: "nova" } })).id;
+
+    await post("/auth/login").send({ email: user.email, password: "wrong-password-123", orgId: novaId }).expect(401);
+  });
+
   it("rejects a callback on the auth host", async () => {
     await get("/auth/callback?code=" + "x".repeat(43), AUTH).expect(401);
   });

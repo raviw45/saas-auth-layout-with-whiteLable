@@ -1,6 +1,6 @@
 import { ApiError } from "../utils/api-error";
 import { Organization, OrgRole, OrgType } from "../types/org";
-import { effectiveRole } from "../utils/authorize";
+import { effectiveRole, pickLoginTarget } from "../utils/authorize";
 import { findMembershipsWithPath } from "../models/membership.model";
 import { findOrgById, findOrgsInTree } from "../models/org.model";
 
@@ -41,3 +41,11 @@ export async function findReachableOrg(userId:string,orgId:string):Promise<Organ
 }
 
 
+
+// Where to land when the user did not choose: broadest SUBTREE grant, shallowest node
+export async function findDefaultOrg(userId:string):Promise<Organization>{
+   const target=pickLoginTarget(await findMembershipsWithPath(userId));
+   const org=target ? await findOrgById(target.orgId) : null;
+   if(!org) throw new ApiError(403,"Your account is not linked to any organization!");
+   return org;
+}

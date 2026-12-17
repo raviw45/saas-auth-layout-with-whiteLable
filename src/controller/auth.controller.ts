@@ -7,13 +7,12 @@ import { findUserById } from "../models/user.model";
 import { createRefreshSession, rotateRefreshToken, signAccessToken, hashRefreshToken, revokeFamily } from "../service/token.service";
 import { setAccessTokenCookie, clearAccessTokenCookie, setRefreshTokenCookie, clearRefreshTokenCookie, REFRESH_TOKEN_COOKIE } from "../utils/cookies";
 import { redis } from "../utils/redis";
-import { effectiveRole, pickLoginTarget } from "../utils/authorize";
+import { effectiveRole } from "../utils/authorize";
 import { findMembershipsWithPath } from "../models/membership.model";
-import { buildOrigin, findOrgById, resolvePrimaryHost } from "../models/org.model";
-import { buildHandoffRedirect, createHandoffCode, exchangeHandoffCode } from "../service/handoff.service";
+import { buildHandoffRedirect, exchangeHandoffCode } from "../service/handoff.service";
 import type { OrgRole } from "../types/org";
 import { getSessionVersion, revokeAllUsersSessions } from "../service/session.service";
-import { findReachableOrg, listReachableOrgs } from "../service/access.service";
+import { findDefaultOrg, findReachableOrg, listReachableOrgs } from "../service/access.service";
 
 // Both tokens are created before either cookie is set, so a failure sets neither
 async function startSession(res: Response, user: PublicUser, orgId: string, orgRole: OrgRole) {
@@ -41,22 +40,14 @@ export async function login(req: Request, res: Response, next: NextFunction) {
   try {
     if (req.tenant !== null) throw new ApiError(404, "Not found");
 
-    const { email, password } = req.body;
+    const { email, password, orgId } = req.body;
     const user = await loginUser(email, password);
 
-    const target = pickLoginTarget(await findMembershipsWithPath(user.id));
-    if (!target) {
-      throw new ApiError(403, "Your account is not linked to any organization!");
-    }
-
-    const org = await findOrgById(target.orgId);
-    if (!org) throw new ApiError(403, "Your account is not linked to any organization!");
-
-    // The destination comes from the database, never from the request
-    const host = await resolvePrimaryHost(org);
-    const code = await createHandoffCode({ userId: user.id, orgId: org.id, targetHost: host });
+    // The org the user picked (checked against their memberships) or their default one.
+    // Either way the destination host is looked up in the database, never taken from the request.
+    const org = orgId ? await findReachableOrg(user.id, orgId) : await findDefaultOrg(user.id);
     sendResponse(req, res, 200, "Login successful", {
-      redirectTo: `${buildOrigin(host)}/auth/callback?code=${encodeURIComponent(code)}`,
+      redirectTo: await buildHandoffRedirect(user.id, org),
     });
   } catch (err) {
     next(err);
