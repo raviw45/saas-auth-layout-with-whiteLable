@@ -1,12 +1,16 @@
+name: saas-auth-layout-with-whitelabel
+
 services:
   redis:
     image: redis:7-alpine
+    container_name: saas-wl-redis
     ports:
       - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
   postgres:
     image: postgres:16-alpine
+    container_name: saas-wl-postgres
     ports:
       - "127.0.0.1:5432:5432"
     environment:

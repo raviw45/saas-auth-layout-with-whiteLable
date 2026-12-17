@@ -1,4 +1,4 @@
-# auth-platform
+# saas-auth-layout-with-whitelabel
 
 Multi-tenant auth and authorization layer for SaaS products, as a small set of services behind one gateway.
 Clone it, delete what you do not need, and put your own domain services (hotel, admissions, ...) next to `demo-service`.
@@ -30,7 +30,7 @@ pnpm db:seed                         # sample orgs, users (password: correcthors
 pnpm dev                             # all three services
 ```
 
-On an existing Postgres volume the init script does not run: `docker exec <postgres> createdb -U authapp demo_service`.
+On an existing Postgres volume the init script does not run: `docker exec saas-wl-postgres createdb -U authapp demo_service`.
 
 Secrets: `INTERNAL_SERVICE_KEY` is shared by gateway and auth-service; `INTERNAL_SIGNING_SECRET` by gateway and every domain service. Generate each with `openssl rand -hex 32`.
 

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Browser, webhook } from "./client";
-import { secrets, startStack, stopStack } from "./stack";
+import { PG, secrets, startStack, stopStack } from "./stack";
 import { execFileSync } from "node:child_process";
 
-const sql = (db: string, q: string) => execFileSync("docker", ["exec", "auth-app-postgres-1", "psql", "-U", "authapp", "-d", db, "-tAc", q]).toString().trim();
+const sql = (db: string, q: string) => execFileSync("docker", ["exec", PG, "psql", "-U", "authapp", "-d", db, "-tAc", q]).toString().trim();
 
 beforeAll(async () => {
   await startStack();

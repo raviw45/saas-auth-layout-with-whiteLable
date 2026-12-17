@@ -1,5 +1,5 @@
 {
-  "name": "auth-platform",
+  "name": "saas-auth-layout-with-whitelabel",
   "private": true,
   "description": "Multi-tenant auth + authorization platform: gateway, auth service and domain services",
   "packageManager": "pnpm@10.33.2",

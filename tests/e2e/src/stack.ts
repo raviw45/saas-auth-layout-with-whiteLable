@@ -5,6 +5,9 @@ import { resolve } from "node:path";
 
 // Starts the real services (separate processes, separate ports) against the local dev databases.
 const ROOT = resolve(__dirname, "../../..");
+// Container names come from docker-compose.yml; override when running the stack elsewhere
+export const PG = process.env.PG_CONTAINER ?? "saas-wl-postgres";
+export const REDIS = process.env.REDIS_CONTAINER ?? "saas-wl-redis";
 export const PORTS = { gateway: 18080, auth: 18000, demo: 18010, billing: 18020 };
 export const GATEWAY = `127.0.0.1:${PORTS.gateway}`;
 
@@ -51,9 +54,9 @@ async function waitForHealth(port: number) {
 export async function startStack() {
   // Fresh data: the same seed a developer runs (wipes the local tables)
   execFileSync("pnpm", ["--filter", "@platform/auth-service", "db:seed"], { cwd: ROOT, stdio: "ignore" });
-  execFileSync("docker", ["exec", "auth-app-redis-1", "redis-cli", "flushall"], { stdio: "ignore" });
-  execFileSync("docker", ["exec", "auth-app-postgres-1", "psql", "-U", "authapp", "-d", "billing_service", "-qc", "delete from payments"], { stdio: "ignore" });
-  execFileSync("docker", ["exec", "auth-app-postgres-1", "psql", "-U", "authapp", "-d", "demo_service", "-qc", "delete from items"], { stdio: "ignore" });
+  execFileSync("docker", ["exec", REDIS, "redis-cli", "flushall"], { stdio: "ignore" });
+  execFileSync("docker", ["exec", PG, "psql", "-U", "authapp", "-d", "billing_service", "-qc", "delete from payments"], { stdio: "ignore" });
+  execFileSync("docker", ["exec", PG, "psql", "-U", "authapp", "-d", "demo_service", "-qc", "delete from items"], { stdio: "ignore" });
 
   const url = (p: number) => `http://127.0.0.1:${p}`;
   start("auth-service", { PORT: String(PORTS.auth), PUBLIC_PORT: String(PORTS.gateway) });
