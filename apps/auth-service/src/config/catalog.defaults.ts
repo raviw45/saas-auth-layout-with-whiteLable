@@ -4,12 +4,25 @@ import type { PermissionAction } from "../types/authz";
 // Business modules (hotel, admissions...) are NOT listed here: a superadmin creates them
 // through the API, so this file is the only thing that ships with the auth layer itself.
 
-export const CORE_MODULE = {
-  key: "platform",
-  name: "Platform",
-  description: "Roles and access management inside an organization",
-  resources: [{ key: "role", name: "Roles" }],
-};
+// Core modules are on for every org whatever the plan: an org must be able to manage roles and
+// pay for a plan before it has bought anything.
+export const CORE_MODULES = [
+  {
+    key: "platform",
+    name: "Platform",
+    description: "Roles and access management inside an organization",
+    resources: [{ key: "role", name: "Roles" }],
+  },
+  {
+    key: "billing",
+    name: "Billing",
+    description: "Buying plans and viewing payments. Paying needs billing.subscription.manage (Owner/Admin).",
+    resources: [
+      { key: "subscription", name: "Subscriptions" },
+      { key: "payment", name: "Payments" },
+    ],
+  },
+];
 
 interface TemplateDefault {
   key: string;

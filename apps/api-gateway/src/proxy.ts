@@ -38,3 +38,17 @@ export function toDomainService(target: string) {
     },
   });
 }
+
+// Payment-provider webhooks: no user, no claims. The provider authenticates itself with a signature
+// over the raw body, which the billing service verifies. Cookies and internal headers are still stripped.
+export function toWebhookReceiver(target: string) {
+  return createProxyMiddleware({
+    target,
+    changeOrigin: false,
+    on: {
+      proxyReq(proxyReq) {
+        for (const h of STRIP) proxyReq.removeHeader(h);
+      },
+    },
+  });
+}

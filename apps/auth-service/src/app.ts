@@ -11,6 +11,7 @@ import { httpLogger } from "./middleware/http-logger.middleware";
 import { notFoundHandler } from "./middleware/not-found.middleware";
 import { sendResponse } from "./utils/api-response";
 import { apiRouter } from "./routes";
+import { internalServiceRouter } from "./routes/internal.routes";
 
 export function buildApp(){
     const app=express();
@@ -33,6 +34,9 @@ export function buildApp(){
     app.get("/health",(req,res)=>{
         sendResponse(req,res,200,"OK",{ok:true});
     })
+
+    // Service-to-service calls (billing -> auth) carry no tenant host and are guarded by the internal key
+    app.use("/internal", internalServiceRouter);
 
     app.use(resolveTenant); // before verifyOrigin: tenant resolution doesn't depend on CSRF
     app.use(verifyOrigin);

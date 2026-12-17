@@ -20,18 +20,19 @@ describe("claims", () => {
     expect(await getClaims(outsider.id, tree.nova)).toBeNull();
   });
 
-  it("a Member gets read only on the core module; Owner and Admin get everything", async () => {
+  it("built-in roles on the core modules: Member reads, Manager has no delete or manage, Owner has everything", async () => {
     const m = await makeMember("m@example.com", tree.acme.id, "MEMBER");
+    const g = await makeMember("g@example.com", tree.acme.id, "MANAGER");
     const o = await makeMember("o@example.com", tree.acme.id, "OWNER");
-    expect((await claimsOf(m.id, tree.acme)).permissions).toEqual(["platform.role.read"]);
-    expect((await claimsOf(o.id, tree.acme)).permissions).toEqual([
-      "platform.role.create", "platform.role.delete", "platform.role.manage", "platform.role.read", "platform.role.update",
+    expect((await claimsOf(m.id, tree.acme)).permissions).toEqual(["billing.payment.read", "billing.subscription.read", "platform.role.read"]);
+    expect((await claimsOf(g.id, tree.acme)).permissions).toEqual([
+      "billing.payment.create", "billing.payment.read", "billing.payment.update",
+      "billing.subscription.create", "billing.subscription.read", "billing.subscription.update",
+      "platform.role.create", "platform.role.read", "platform.role.update",
     ]);
-  });
-
-  it("Manager can create, read and update but not delete", async () => {
-    const m = await makeMember("m@example.com", tree.acme.id, "MANAGER");
-    expect((await claimsOf(m.id, tree.acme)).permissions).toEqual(["platform.role.create", "platform.role.read", "platform.role.update"]);
+    const owner = (await claimsOf(o.id, tree.acme)).permissions;
+    expect(owner).toHaveLength(15);
+    expect(owner).toContain("billing.subscription.manage"); // only wildcard roles can pay for plans
   });
 
   it("Manager and Member built-in roles cover a module sold later, with no per-module setup", async () => {
@@ -46,19 +47,19 @@ describe("claims", () => {
 
   it("modules come from the subscription, and wildcard roles pick up the new module's permissions", async () => {
     const owner = await makeMember("o@example.com", tree.acme.id, "OWNER");
-    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["platform"]);
+    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["billing", "platform"]);
 
     await sellHotel(tree.acme.id);
     await bumpAuthzVersion(tree.acme.rootOrgId);
     const claims = await claimsOf(owner.id, tree.acme);
-    expect(claims.modules).toEqual(["hotel", "platform"]);
+    expect(claims.modules).toEqual(["billing", "hotel", "platform"]);
     expect(claims.permissions).toContain("hotel.booking.delete");
   });
 
   it("a child org inherits the nearest ancestor's plan", async () => {
     const owner = await makeMember("o@example.com", tree.acme.id, "OWNER");
     await sellHotel(tree.acme.id);
-    expect((await claimsOf(owner.id, tree.nova)).modules).toEqual(["hotel", "platform"]);
+    expect((await claimsOf(owner.id, tree.nova)).modules).toEqual(["billing", "hotel", "platform"]);
   });
 
   it("a canceled subscription removes its modules", async () => {
@@ -66,7 +67,7 @@ describe("claims", () => {
     const { plan } = await sellHotel(tree.acme.id);
     await upsertSubscription(tree.acme.id, { planId: plan.id, status: "CANCELED" });
     await bumpAuthzVersion(tree.acme.rootOrgId);
-    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["platform"]);
+    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["billing", "platform"]);
   });
 
   it("a superadmin switch-off beats the plan and cascades to the subtree; a switch-on adds a module", async () => {
@@ -74,12 +75,12 @@ describe("claims", () => {
     const { mod } = await sellHotel(tree.acme.id);
     await setModuleGrant(tree.acme.id, mod.id, false);
     await bumpAuthzVersion(tree.acme.rootOrgId);
-    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["platform"]);
-    expect((await claimsOf(owner.id, tree.nova)).modules).toEqual(["platform"]);
+    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["billing", "platform"]);
+    expect((await claimsOf(owner.id, tree.nova)).modules).toEqual(["billing", "platform"]);
 
     await setModuleGrant(tree.acme.id, mod.id, true);
     await bumpAuthzVersion(tree.acme.rootOrgId);
-    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["hotel", "platform"]);
+    expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(["billing", "hotel", "platform"]);
   });
 
   it("MANAGE on a resource grants all four actions, and only inside enabled modules", async () => {
@@ -111,7 +112,7 @@ describe("claims", () => {
     expect((await claimsOf(owner.id, tree.acme)).modules).toEqual(first.modules); // still cached
     await bumpAuthzVersion(tree.acme.rootOrgId);
     const after = await claimsOf(owner.id, tree.acme);
-    expect(after.modules).toEqual(["hotel", "platform"]);
+    expect(after.modules).toEqual(["billing", "hotel", "platform"]);
     expect(after.av).toBeGreaterThan(first.av);
   });
 });

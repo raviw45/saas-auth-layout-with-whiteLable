@@ -1,0 +1,39 @@
+// Own database. orgId / payerOrgId / planId are plain ids from the auth database, no foreign keys.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+// One attempt to buy a plan for an org. The row is created BEFORE the provider is called and is the
+// source of truth for what was bought: webhooks only say "this reference was paid".
+model Payment {
+  id          String        @id @default(uuid())
+  orgId       String // the org that gets the plan
+  payerOrgId  String // the org that pays (the same, or its agency/branch for white-label orgs)
+  planId      String
+  planKey     String
+  interval    String // MONTH | YEAR, copied from the plan at purchase time
+  provider    String
+  providerRef String?
+  status      PaymentStatus @default(PENDING)
+  amountMinor Int
+  currency    String
+  createdBy   String
+  createdAt   DateTime      @default(now())
+  paidAt      DateTime?
+
+  @@unique([provider, providerRef])
+  @@index([payerOrgId, createdAt])
+  @@index([orgId, createdAt])
+  @@map("payments")
+}

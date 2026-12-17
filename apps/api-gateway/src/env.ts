@@ -9,6 +9,7 @@ const schema = z.object({
   INTERNAL_SERVICE_KEY: z.string().min(32),
   INTERNAL_SIGNING_SECRET: z.string().min(32),
   SERVICE_ROUTES: z.string().default(""),
+  BILLING_URL: z.string().url().optional(), // billing-service; enables /api/billing and /webhooks/billing
 });
 
 const parsed = schema.safeParse(process.env);

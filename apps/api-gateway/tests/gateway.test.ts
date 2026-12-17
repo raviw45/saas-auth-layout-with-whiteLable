@@ -92,6 +92,24 @@ describe("domain service routing", () => {
   });
 });
 
+describe("billing", () => {
+  it("/api/billing needs a session but not a purchased module", async () => {
+    await get("/api/billing/payments").expect(401);
+    await get("/api/billing/payments").set("Cookie", "session=nomodule").expect(200);
+    expect(seen?.url).toBe("/payments");
+    expect(verifyClaims(seen!.headers, SIGNING, "GET").org).toBe("o1");
+  });
+
+  it("webhooks pass through with no session, the raw body intact, and no cookie or claims", async () => {
+    const body = JSON.stringify({ type: "payment.succeeded", ref: "r1" });
+    await request(app).post("/webhooks/billing/mock").set("Host", "api.example.com").set("x-mock-signature", "sig").set("x-internal-claims", "forged").set("content-type", "application/json").send(body).expect(200);
+    expect(authSeen).toBeNull(); // never introspected
+    expect(seen?.url).toBe("/webhooks/mock");
+    expect(seen?.headers["x-mock-signature"]).toBe("sig");
+    expect(seen?.headers["x-internal-claims"]).toBeUndefined();
+  });
+});
+
 describe("auth surface", () => {
   it("proxies /auth to the auth service as-is", async () => {
     const res = await get("/auth/me").set("Cookie", "session=abc").expect(200);

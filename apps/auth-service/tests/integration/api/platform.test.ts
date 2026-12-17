@@ -32,7 +32,7 @@ describe("catalog", () => {
     expect(res.body.response.permissions.map((p: { action: string }) => p.action).sort()).toEqual(["CREATE", "DELETE", "MANAGE", "READ", "UPDATE"]);
 
     const list = await get("/platform/modules", host).set("Cookie", cookie).expect(200);
-    expect(list.body.response.map((m: { key: string }) => m.key)).toEqual(["hotel", "platform"]);
+    expect(list.body.response.map((m: { key: string }) => m.key)).toEqual(["billing", "hotel", "platform"]);
   });
 
   it("rejects duplicate keys, bad keys, and deactivating the core module", async () => {
@@ -58,21 +58,21 @@ describe("selling modules to an org", () => {
     await put(`/platform/plans/${plan.body.response.id}/modules`, root.host).set(auth).send({ modules: [{ moduleId: mod.body.response.id }] }).expect(204);
 
     const before = await get("/auth/claims", owner.host).set("Cookie", owner.cookie).expect(200);
-    expect(before.body.response.modules).toEqual(["platform"]);
+    expect(before.body.response.modules).toEqual(["billing", "platform"]);
 
     await put(`/platform/orgs/${tree.acme.id}/subscription`, root.host).set(auth).send({ planId: plan.body.response.id, provider: "razorpay" }).expect(200);
     const after = await get("/auth/claims", owner.host).set("Cookie", owner.cookie).expect(200);
-    expect(after.body.response.modules).toEqual(["hotel", "platform"]);
+    expect(after.body.response.modules).toEqual(["billing", "hotel", "platform"]);
     expect(after.body.response.permissions).toContain("hotel.booking.create");
 
     // kill switch for just this org
     await put(`/platform/orgs/${tree.acme.id}/modules/${mod.body.response.id}`, root.host).set(auth).send({ enabled: false }).expect(204);
     const off = await get("/auth/claims", owner.host).set("Cookie", owner.cookie).expect(200);
-    expect(off.body.response.modules).toEqual(["platform"]);
+    expect(off.body.response.modules).toEqual(["billing", "platform"]);
 
     await del(`/platform/orgs/${tree.acme.id}/modules/${mod.body.response.id}`, root.host).set(auth).expect(204);
     const back = await get("/auth/claims", owner.host).set("Cookie", owner.cookie).expect(200);
-    expect(back.body.response.modules).toEqual(["hotel", "platform"]);
+    expect(back.body.response.modules).toEqual(["billing", "hotel", "platform"]);
   });
 
   it("rejects a payer from a different agency", async () => {

@@ -11,7 +11,7 @@ import type { CreateModuleBody, CreatePlanBody, CreateTemplateBody, SetSubscript
 // Superadmin-only operations: the catalog, plans, templates, and what each org has been sold.
 // Callers are already known to be SUPER_ADMIN (requireSuperAdmin on the router).
 
-const audit = (actorId: string, action: string, targetType: string, targetId: string, after?: Prisma.InputJsonValue, orgId?: string) =>
+const audit = (actorId: string | null, action: string, targetType: string, targetId: string, after?: Prisma.InputJsonValue, orgId?: string) =>
   recordAudit({ actorId, orgId, action, targetType, targetId, after });
 
 async function mustFindOrg(orgId: string) {
@@ -86,7 +86,7 @@ export async function replacePlanModules(actorId: string, planId: string, module
 
 // ---- what an org has been sold
 
-export async function assignSubscription(actorId: string, orgId: string, input: SetSubscriptionBody) {
+export async function assignSubscription(actorId: string | null, orgId: string, input: SetSubscriptionBody) {
   const org = await mustFindOrg(orgId);
   if (!(await findPlanById(input.planId))) throw new ApiError(404, "Plan not found");
   if (input.billedToOrgId) {
